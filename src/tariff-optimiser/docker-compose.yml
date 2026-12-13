@@ -1,0 +1,118 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Irish Tariff Optimiser 1.3.1 is a
+    # self-hosted web app that replays
+    # your actual ESB Networks half-hourly
+    # smart-meter data against a library
+    # of Irish electricity tariff plans
+    # and ranks them by true annual cost,
+    # including solar export credit,
+    # standing charges and time-of-use
+    # bands. It is useful only in
+    # Ireland, for ESB Networks smart-meter
+    # customers: plans, rates and the
+    # meter-data format are all Irish.
+    # Packaged unmodified from the
+    # upstream author's official Docker Hub
+    # image colfin22/tariff-optimiser:1.3.1,
+    # version-pinned for amd64 and arm64
+    # (verified from the Docker Hub API),
+    # not latest and not a nightly snapshot.
+    # One container; the built-in SQLite
+    # database lives in /data, so no
+    # external database or service is needed.
+    # Licence: MIT (upstream LICENSE
+    # bundled verbatim as
+    # upstream-LICENSE.txt); Irish Tariff
+    # Optimiser is a project of Colm Finn
+    # and contributors. ESB Networks and
+    # Selectra are trademarks of their
+    # owners; this app is not affiliated
+    # with or endorsed by them.
+    image: colfin22/tariff-optimiser:1.3.1
+    container_name: __APP_ID__
+    restart: unless-stopped
+    user: "1000:1000"
+    # Single mount, all inside the one
+    # app data folder: the SQLite
+    # database (tariff.db), uploaded
+    # meter-data CSVs and settings.
+    # Deleting the app data folder
+    # deletes the plans, meter data
+    # and settings together. The meter
+    # data is your own household
+    # electricity usage; keep a private
+    # backup of the folder and do not
+    # share it.
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data:/data
+    # Web UI: http://<NAS>:19107/
+    # (8000 inside the container).
+    # No other port is published.
+    # Authentication, verified from the
+    # upstream source: the app has no
+    # login, no accounts and no default
+    # password; anyone who can reach
+    # the port can view and change plans
+    # and upload meter data. Keep port
+    # 19107 on your trusted LAN only
+    # and never forward it to the
+    # internet: the connection is
+    # unencrypted HTTP. On first start
+    # the supplier plans seed
+    # automatically; then upload your
+    # ESB Networks HDF export on the
+    # Settings page (or drop it at
+    # data/esbn_hdf_latest.csv and
+    # POST /api/ingest). /health reports
+    # readiness: plans seeded and
+    # readings present.
+    ports:
+      - "19107:8000"
+    # No secret is written in this
+    # file. There is no password or
+    # token to configure for the app
+    # itself. The optional Home
+    # Assistant connection (URL and
+    # token for contract-expiry alerts)
+    # is entered by the user in the
+    # Settings page and stored in the
+    # database; it is empty by default.
+    # Third-party API disclosure: the
+    # app makes no automatic external
+    # calls. Only when you press the
+    # Scrape rates now button (or POST
+    # /api/scrape) does it fetch the
+    # per-supplier rate cards from
+    # selectra.ie (six pages, one per
+    # supplier) and queue any rate
+    # differences as suggestions for
+    # you to review; nothing is
+    # auto-applied. If you configure
+    # Home Assistant in Settings, the
+    # app posts short notification
+    # messages to your own Home
+    # Assistant instance only. There
+    # is no telemetry or analytics.
+    # Healthcheck: the image ships no
+    # curl or wget, so the bundled
+    # Python probes the app's own
+    # /health endpoint on loopback
+    # (verified live: HTTP 200 once
+    # started, with plans seeded).
+    # The probe bypasses any proxy
+    # environment variables so a NAS
+    # proxy cannot reroute loopback.
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import sys,urllib.request; o=urllib.request.build_opener(urllib.request.ProxyHandler({})); sys.exit(0 if o.open('http://127.0.0.1:8000/health', timeout=5).status==200 else 1)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+x-app-meta:
+  web:
+    port: 19107
+    protocol: http
